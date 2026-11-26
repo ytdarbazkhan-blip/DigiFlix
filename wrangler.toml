@@ -1,13 +1,11 @@
 # DigiFlix — self-hosted on the operator's own Cloudflare account.
 # Site code is the operator's v16.49 package, UNCHANGED (see SELFHOST-REPORT.md).
-# Deploy:  npx wrangler deploy     (run inside this folder, after DEPLOY.md step 3)
-
-name = "digiflix"
+# Deploy: npx wrangler deploy (run inside this folder, after DEPLOY.md step 3)
+name = "digiflix-selfhost"
 
 # Entry point = thin wrapper. It imports ./site/worker.mjs (the untouched v16.49
 # worker) and only adds the admin code updater in front of it.
 main = "index.mjs"
-
 compatibility_date = "2026-08-01"
 compatibility_flags = ["nodejs_compat"]
 
@@ -15,6 +13,10 @@ compatibility_flags = ["nodejs_compat"]
 # root, exactly as tab.bot did. run_worker_first = true keeps the Worker in front
 # of every request, which the site needs for /api, /f, /a, /robots.txt,
 # /sitemap.xml and the SEO listing pages.
+
+[build]
+command = "unzip -o *.zip || python3 -m zipfile -e *.zip ."
+
 [assets]
 directory = "./site"
 binding = "ASSETS"
