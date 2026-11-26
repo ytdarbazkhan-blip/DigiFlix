@@ -1,0 +1,44 @@
+# DigiFlix — self-hosted on the operator's own Cloudflare account.
+# Site code is the operator's v16.49 package, UNCHANGED (see SELFHOST-REPORT.md).
+# Deploy:  npx wrangler deploy     (run inside this folder, after DEPLOY.md step 3)
+
+name = "digiflix"
+
+# Entry point = thin wrapper. It imports ./site/worker.mjs (the untouched v16.49
+# worker) and only adds the admin code updater in front of it.
+main = "index.mjs"
+
+compatibility_date = "2026-08-01"
+compatibility_flags = ["nodejs_compat"]
+
+# The whole of ./site is uploaded as Worker assets and served from the domain
+# root, exactly as tab.bot did. run_worker_first = true keeps the Worker in front
+# of every request, which the site needs for /api, /f, /a, /robots.txt,
+# /sitemap.xml and the SEO listing pages.
+[assets]
+directory = "./site"
+binding = "ASSETS"
+run_worker_first = true
+html_handling = "auto-trailing-slash"
+not_found_handling = "none"
+
+# D1 database (same database the live site uses).
+[[d1_databases]]
+binding = "DB"
+database_name = "digiflix"
+database_id = "4ab4bd4a-499a-4066-b905-15b3b62e69d8"
+
+[observability]
+enabled = true
+
+# ---------------------------------------------------------------------------
+# R2 is deliberately NOT enabled: R2 requires a payment card on the Cloudflare
+# account and the operator does not have one. Until this block is uncommented,
+# file uploads (avatar, banner, listing screenshots, KYC documents, chat images,
+# payment proofs, QR, announcement images) and every /f/... file URL are
+# unavailable; everything else works. See SELFHOST-REPORT.md section "R2 gap".
+#
+# [[r2_buckets]]
+# binding = "FILES"
+# bucket_name = "digiflix-files"
+# ---------------------------------------------------------------------------
