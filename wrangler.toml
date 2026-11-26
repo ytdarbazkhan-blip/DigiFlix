@@ -28,7 +28,7 @@ not_found_handling = "none"
 [[d1_databases]]
 binding = "DB"
 database_name = "digiflix"
-database_id = "4ab4bd4a-499a-4066-b905-15b3b62e69d8"
+database_id = "ffa8ce84-18ac-42ed-8a80-9ba072926009"
 
 [observability]
 enabled = true
