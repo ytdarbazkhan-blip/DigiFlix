@@ -214,7 +214,11 @@ const MIGR=[
  /* v16.48: "Buyer late-cancelled" marks (buyer cancelled after the 7-day hold) — additive */
  "CREATE TABLE IF NOT EXISTS buyer_marks(id INTEGER PRIMARY KEY AUTOINCREMENT, buyer_id TEXT, deal_id INTEGER UNIQUE, kind TEXT, created_at INTEGER, waived_at INTEGER, waived_by TEXT)",
  "CREATE INDEX IF NOT EXISTS ix_bmark_b ON buyer_marks(buyer_id)",
-];
+   /* v16.51 email transfer table */
+ "CREATE TABLE IF NOT EXISTS email_transfers(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, old_email TEXT, new_email TEXT, listings INTEGER, channels INTEGER, absorbed TEXT, note TEXT, by_id TEXT, created_at INTEGER)",
+ "CREATE INDEX IF NOT EXISTS ix_xfer_u ON email_transfers(user_id,id)",
+ "CREATE INDEX IF NOT EXISTS ix_xfer_new ON email_transfers(new_email)",
+];  
 /* v16.22: count one app load (called from /api/boot, never blocks the response) */
 async function countVisit(env,req){try{const d=new Date(Date.now()+19800000).toISOString().slice(0,10);/* IST day */
  const ua=req.headers.get("user-agent")||"";if(/bot|crawl|spider|preview|headless|lighthouse|facebookexternalhit|whatsapp/i.test(ua))return;
