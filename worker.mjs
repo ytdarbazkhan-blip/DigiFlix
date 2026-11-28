@@ -2388,7 +2388,61 @@ async function api(req,env,url,u){
     ${isOwner(u)?"":"WHERE c.kind='support' OR c.deal_id IN (SELECT id FROM deals WHERE agent_id=?)"} ORDER BY c.last_at DESC LIMIT 300`).bind(...(isOwner(u)?[]:[u.id])).all();return J({convs:r.results.map(c=>({...convOut(c,u),flags:c.flags}))})}
   /* owner-only below */
   owner();
+  /* v16.51: Admin → Transfer — support recovery, OmniFlux style. The owner types the seller's OLD email and a NEW email; the whole account (profile, listings, channels, chats, wallet, KYC, reviews) moves to the new email. Google login stays the only login — the email is the account key (users.email, v16.49 line 55), so the next Google sign-in with the new email opens this same users row (upsertGoogleUser matches on email only, v16.49 lines 332–341). Nothing is deleted and no other table is rewritten. */
+  const XF_EMAIL=/^[a-z0-9](?:[a-z0-9.+_-]{0,62})@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
+  /* every table that carries the account's own data — counted in ONE read-only round trip */
+  const XF_TABS=[["listings","seller_id"],["deals","buyer_id"],["deals","seller_id"],["convs","buyer_id"],["convs","seller_id"],["messages","sender_id"],["payments","user_id"],["ledger","user_id"],["withdrawals","user_id"],["payout_methods","user_id"],["kyc","user_id"],["notifications","user_id"],["saved","user_id"],["reviews","buyer_id"],["reviews","seller_id"],["buyer_reviews","buyer_id"],["buyer_reviews","seller_id"],["escrow_reviews","buyer_id"],["escrow_reviews","seller_id"],["referrals","referrer_id"],["referrals","referee_id"],["mod_flags","user_id"],["user_warns","user_id"],["cv_warn","user_id"],["seller_marks","seller_id"],["buyer_marks","buyer_id"],["push_subs","user_id"],["qr_sessions","user_id"],["conv_reads","user_id"]];
+  const xfData=async id=>{const r=await env.DB.prepare("SELECT "+XF_TABS.map(p=>`(SELECT count(*) FROM ${p[0]} WHERE ${p[1]}=?)`).join("+")+" n").bind(...XF_TABS.map(()=>id)).first();return Number(r&&r.n||0)};
+  if(sec==="transfer"&&!c&&M==="GET"){const oe=str(url.searchParams.get("old_email"),120).trim().toLowerCase(),ne=str(url.searchParams.get("new_email"),120).trim().toLowerCase();
+   const S0=await settings(env);const OWN=(S0.owner_emails||[]).map(x=>String(x).toLowerCase());
+   const o=oe&&XF_EMAIL.test(oe)?await env.DB.prepare("SELECT * FROM users WHERE lower(email)=?").bind(oe).first():null;
+   const n=ne&&XF_EMAIL.test(ne)?await env.DB.prepare("SELECT * FROM users WHERE lower(email)=?").bind(ne).first():null;
+   let od=null;
+   if(o){const cc=await env.DB.batch([env.DB.prepare("SELECT count(*) n FROM listings WHERE seller_id=? AND status!='deleted'").bind(o.id),env.DB.prepare("SELECT count(*) n FROM listings WHERE seller_id=? AND status='active'").bind(o.id),env.DB.prepare(`SELECT count(*) n FROM deals WHERE (seller_id=? OR buyer_id=?) AND ${ACTIVE_DEAL}`).bind(o.id,o.id),env.DB.prepare("SELECT count(*) n FROM withdrawals WHERE user_id=? AND status='pending'").bind(o.id),env.DB.prepare("SELECT count(*) n FROM convs WHERE seller_id=? OR buyer_id=?").bind(o.id,o.id),env.DB.prepare("SELECT count(*) n FROM notifications WHERE user_id=?").bind(o.id)]);
+    const bal=await balances(env,o.id);
+    od={id:o.id,name:o.name||"",email:o.email||"",role:o.role,kyc:o.kyc_status||"none",staff:isStaff(o),suspended:!!o.suspended,banned:!!o.banned,deleted_at:o.deleted_at||null,created_at:o.created_at||null,listings:cc[0].results[0].n,channels:cc[1].results[0].n,deals:cc[2].results[0].n,withdrawals:cc[3].results[0].n,convs:cc[4].results[0].n,notifs:cc[5].results[0].n,wallet:{deposit:Number(bal.deposit||0),earnings:Number(bal.earnings||0)}}}
+   let nd=null;
+   if(ne&&XF_EMAIL.test(ne)){if(!n)nd={state:"free"};else if(o&&n.id===o.id)nd={state:"same",id:n.id};
+    else nd={state:"taken",id:n.id,name:n.name||"",role:n.role,kyc:n.kyc_status||"none",staff:isStaff(n),suspended:!!n.suspended,banned:!!n.banned,deleted_at:n.deleted_at||null,data:await xfData(n.id)}}
+   const lg=await env.DB.prepare("SELECT x.*,ub.name byname FROM email_transfers x LEFT JOIN users ub ON ub.id=x.by_id ORDER BY x.id DESC LIMIT 10").all();
+   return J({old:od,new:nd,owner:!!ne&&OWN.includes(ne),log:lg.results.map(x=>({id:x.id,lid:"XF"+(1000+Number(x.id)),user_id:x.user_id,old_email:x.old_email,new_email:x.new_email,listings:x.listings,channels:x.channels,absorbed:x.absorbed||null,note:x.note||"",by_name:x.byname||"",created_at:x.created_at}))})}
+  if(sec==="transfer"&&c==="do"&&M==="POST"){owner();await rate(env,"xfer:"+u.id,10,3600000);
+   const x=await body();
+   const oe=str(x.old_email,120).trim().toLowerCase(),ne=str(x.new_email,120).trim().toLowerCase();
+   if(!XF_EMAIL.test(oe))bad("Purana email sahi nahi lag raha — poora email likhein, jaise old@gmail.com");
+   if(!XF_EMAIL.test(ne))bad("Naya email sahi nahi lag raha — poora email likhein, jaise new@gmail.com");
+   if(oe===ne)bad("Purana aur naya email ek hi hai — move karne ke liye kuch nahi");
+   if(str(x.confirm,120).trim().toLowerCase()!==ne)bad("Naya email dobara likh kar confirm karein");
+   const o=await env.DB.prepare("SELECT * FROM users WHERE lower(email)=?").bind(oe).first();
+   if(!o)nf("Is purane email ka koi account nahi mila");
+   if(o.deleted_at)bad("Ye account delete ho chuka hai — pehle account restore karein");
+   if(isStaff(o))bad("Owner / staff account ka email yahan se nahi badalta");
+   const S0=await settings(env);const OWN=(S0.owner_emails||[]).map(v=>String(v).toLowerCase());
+   if(OWN.includes(ne))bad("Ye email owner list me hai — owner email sirf Admin → Settings se badalta hai");
+   const n=await env.DB.prepare("SELECT * FROM users WHERE lower(email)=?").bind(ne).first();
+   let ab=null;
+   if(n){if(n.id===o.id)bad("Ye account pehle se isi email par hai");
+    if(n.role!=="user"||isStaff(n))bad("Naya email ek staff account ka hai — dusra email chunein");
+    if(n.deleted_at)bad("Naya email ek deleted account ka hai — dusra email chunein");
+    if(n.banned||n.suspended)bad("Naya email ek banned / suspended account ka hai — pehle use theek karein");
+    const d0=await xfData(n.id);if(d0>0)bad("Naya email pehle se use ho raha hai ("+d0+" records) — dusra email chunein");
+    ab=n}
+   const cc=await env.DB.batch([env.DB.prepare("SELECT count(*) n FROM listings WHERE seller_id=? AND status!='deleted'").bind(o.id),env.DB.prepare("SELECT count(*) n FROM listings WHERE seller_id=? AND status='active'").bind(o.id)]);
+   const ln=Number(cc[0].results[0].n),ch=Number(cc[1].results[0].n),t=now(),note=str(x.note,300)||"";
+   const st=[];
+   /* 1) the empty Google account on the new email becomes a tombstone — never a DELETE of a users row */
+   if(ab){st.push(env.DB.prepare("UPDATE users SET email=NULL,del_email=NULL WHERE id=?").bind(ab.id));st.push(env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(ab.id))}
+   /* 2) the account keeps its id and every row that points at it — only its email changes */
+   st.push(env.DB.prepare("UPDATE users SET email=?,google_sub=?,last_seen=? WHERE id=?").bind(ne,ab&&ab.google_sub?ab.google_sub:null,t,o.id));
+   /* 3) the record of the move */
+   st.push(env.DB.prepare("INSERT INTO email_transfers(user_id,old_email,new_email,listings,channels,absorbed,note,by_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(o.id,oe,ne,ln,ch,ab?ab.id:null,note,u.id,t));
+   /* one D1 batch = one transaction: either the whole move happens or nothing does (users.email is UNIQUE, so step 2 could not run while the stub still held the new email) */
+   await env.DB.batch(st);
+   await notify(env,o.id,"Email updated ✅","Your DigiFlix account now signs in with "+ne+". Your profile, listings, channels, chats and wallet are all here — sign in with Google using the new email.","#/settings");
+   await audit(env,u.id,"admin.email_transfer",o.id,{from:oe,to:ne,listings:ln,channels:ch,absorbed:ab?ab.id:null,note});
+   return J({ok:true,user:{id:o.id,name:o.name||"",email:ne},moved:{listings:ln,channels:ch},absorbed:ab?{id:ab.id,name:ab.name||""}:null})}
 
+                 
   /* v16.13: Admin → Settings → Notifications (email provider, Telegram bot, batching). Secrets are write-only. */
   if(sec==="notifset"&&!c&&M==="GET"){await vapid(env);return J(NPUB(await ncfg(env)))}
   if(sec==="notifset"&&!c&&M==="POST"){const x=await body();const n=await ncfg(env);
