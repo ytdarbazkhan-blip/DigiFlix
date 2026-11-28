@@ -15,7 +15,7 @@ compatibility_flags = ["nodejs_compat"]
 # /sitemap.xml and the SEO listing pages.
 
 [build]
-command = "unzip -o *.zip || python3 -m zipfile -e *.zip ."
+command = "unzip -o *.zip && cp -f worker.mjs site/worker.mjs"
 
 [assets]
 directory = "./site"
