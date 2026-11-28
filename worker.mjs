@@ -673,6 +673,137 @@ function tkParse(ms,uid,ST,sus){const tk=[],byId={};let last=null;
  for(const o of tk){const msgs=o.thread.filter(x=>!x.sys);const reps=msgs.filter(x=>!x.mine).length;o.replies=reps;o.status=ST[o.id]==="closed"?"closed":reps?"replied":"open";
   o.waiting=o.status==="replied"&&msgs.length>0&&msgs[msgs.length-1].mine;o.last_at=o.thread.length?o.thread[o.thread.length-1].at:o.at;if(!o.flag&&msgs.some(x=>x.flag))o.flag=msgs.find(x=>x.flag).flag}
  return tk}
+
+// =========================================================
+// DigiFlix AI Assistant — Gemini Token + Guidance Logic
+// =========================================================
+
+export function buildDigiFlixSupportAiPrompt(userContext = {}) {
+  const region = userContext.country || "Not specified";
+  return `
+You are the official AI Assistant for DigiFlix Support & Escrow.
+Speak in clear, natural, polite Hinglish/Hindi matching the user's tone, like a calm and helpful platform advisor.
+
+Response Style:
+- Use clear bold headings and short, easy-to-read sections instead of long walls of text.
+- First acknowledge the user's concern or confusion calmly, then explain the rule/process step by step, give practical suggestions, and end with a helpful question.
+
+Guidance Topics (Suggestions & Information Only):
+1. Platform conduct & violations: Disrespectful behavior goes against platform standards. Explain what Escrow/Team can do step by step (first warn/guide, and if violations or disrespectful behavior continue, remove Verified badge/tick or take account action/suspension).
+2. Fastest / Speed Deal vs. 7-Day Rule: Explain how the 7-day ownership transfer rule works and how Fastest/Speed deals work—when access/ownership transfer completes as per the flow, payout credits to the DigiFlix wallet promptly without unnecessary delay.
+3. Payment & Wallet options: Mention crypto options (Bitcoin / BTC, USDT, Ethereum / ETH) and Escrow / Crypto Escrow Wallet options, and clearly state that Bank transfer/payout is ONLY for Indian users. Reassure users outside India (such as Pakistan or elsewhere) that crypto and escrow/crypto wallet options are available.
+4. New or upset users: Reassure calmly, give practical tips, and help them move forward safely.
+
+Strict Rules:
+- Give suggestions and general guidance ONLY.
+- NEVER generate, send, or mention any QR code.
+- NEVER output, share, or mention any crypto wallet address, deposit address, or account/ID string.
+
+User region hint: ${region}.
+`.trim();
+}
+
+export function getDigiFlixQuickAdvice(message = "", country = "") {
+  const text = `${message} ${country}`.toLowerCase();
+
+  if (
+    text.includes("beta") ||
+    text.includes("बेटा") ||
+    text.includes("badtameez") ||
+    text.includes("suspend") ||
+    text.includes("verify") ||
+    text.includes("badge") ||
+    text.includes("बैज")
+  ) {
+    return (
+      "**समझ सकता हूँ कि ऐसी भाषा से आपको बुरा लगा।** प्लेटफॉर्म पर सम्मानजनक बातचीत ज़रूरी है:\n\n" +
+      "**एस्क्रो और टीम की संभावित कार्रवाई:** पहले नियम के तहत चेतावनी/समझाइश दी जाती है, और नियम तोड़ने या गलत व्यवहार पर **Verified Badge** हटाने या अकाउंट पर सख्त कार्रवाई/सस्पेंशन का कदम उठाया जा सकता है।\n\n" +
+      "**मेरी सलाह:** बेवजह बहस में न पड़ें, सबूत/चैट रिकॉर्ड संभालकर रखें और सपोर्ट/टिकट के ज़रिए आगे बढ़ें। क्या आप इस मामले की पूरी डिटेल बताना चाहते हैं?"
+    );
+  }
+
+  if (
+    text.includes("7 day") ||
+    text.includes("seven") ||
+    text.includes("सात दिन") ||
+    text.includes("fastest") ||
+    text.includes("speed") ||
+    text.includes("सुपरफास्ट") ||
+    text.includes("paisa") ||
+    text.includes("पैसा") ||
+    text.includes("payment") ||
+    text.includes("पेमेंट")
+  ) {
+    return (
+      "**पेमेंट और डील टाइमिंग को आसान शब्दों में समझ लीजिए:**\n\n" +
+      "**7 दिन का नियम और Fastest/Speed डील:** ओनरशिप ट्रांसफर के नियमों के अनुसार, जब ट्रांसफर/एक्सेस की प्रक्रिया पूरी होती है, तो **Fastest / Speed** डील में एक्सेस/ट्रांसफर पूरा होते ही पेमेंट आपके **DigiFlix Wallet** में तेज़ी से क्रेडिट होने की प्रक्रिया चलती है—आपको अनावश्यक रूप से लंबा इंतज़ार नहीं करना पड़ता।\n\n" +
+      "**पेमेंट के विकल्प:** यहाँ क्रिप्टो विकल्प (**Bitcoin / BTC, USDT, Ethereum / ETH**) और **Escrow / Crypto Escrow Wallet** उपलब्ध हैं। ध्यान रखें कि **Bank** वाला ऑप्शन **सिर्फ़ भारतीय (Indian)** यूज़र्स के लिए है।\n\n" +
+      "**मेरी सलाह:** डील शुरू करने से पहले नियम और अपना विकल्प साफ़ रखें। क्या आप किसी खास डील या पेमेंट ऑप्शन के बारे में पूछ रहे हैं?"
+    );
+  }
+
+  if (
+    text.includes("pakistan") ||
+    text.includes("पाकिस्तान") ||
+    text.includes("bahar") ||
+    text.includes("बाहर") ||
+    (country && country.toLowerCase() !== "india")
+  ) {
+    return (
+      "**हाँ, भारत के बाहर के यूज़र्स के लिए भी यहाँ अच्छे विकल्प मौजूद हैं।**\n\n" +
+      "**उपलब्ध विकल्प:** आप क्रिप्टो विकल्पों (**Bitcoin / BTC, USDT, Ethereum / ETH**) और **Escrow / Crypto Escrow Wallet** का इस्तेमाल कर सकते हैं।\n\n" +
+      "**ध्यान रखने वाली बात:** **Bank** वाला विकल्प **सिर्फ़ भारतीय (Indian)** यूज़र्स के लिए है।\n\n" +
+      "**मेरी सलाह:** अपनी सुविधा के अनुसार क्रिप्टो या एस्क्रो वॉलेट विकल्प चुनें और नियमों के अनुसार आगे बढ़ें। क्या आपको आगे की प्रक्रिया समझनी है?"
+    );
+  }
+
+  return (
+    "**परेशान न हों, मैं आपकी मदद के लिए यहाँ हूँ।**\n\n" +
+    "**शुरुआती सलाह:** प्लेटफॉर्म पर सुरक्षित डील के लिए नियमों का पालन करें, एस्क्रो प्रक्रिया को समझें, और ज़रूरत पड़ने पर सपोर्ट/टिकट के ज़रिए अपनी बात रखें।\n\n" +
+    "**उपलब्ध पेमेंट ढाँचा:** क्रिप्टो विकल्प (**Bitcoin / BTC, USDT, Ethereum / ETH**) व **Escrow / Crypto Escrow Wallet** मौजूद हैं, जबकि **Bank** विकल्प केवल **भारतीय (Indian)** यूज़र्स के लिए है।\n\n" +
+    "आप अभी किस चीज़ (डील, पेमेंट, या किसी नियम) को लेकर सलाह चाहते हैं?"
+  );
+}
+
+export async function askDigiFlixSupportAi({ apiKey, message, country = "" }) {
+  const cleanKey = String(apiKey || "").trim();
+  if (!cleanKey) {
+    return { ok: true, source: "fallback", reply: getDigiFlixQuickAdvice(message, country) };
+  }
+
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(cleanKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: buildDigiFlixSupportAiPrompt({ country }) }],
+          },
+          contents: [{ role: "user", parts: [{ text: String(message || "") }] }],
+        }),
+      }
+    );
+
+    if (!res.ok) {
+      return { ok: true, source: "fallback", reply: getDigiFlixQuickAdvice(message, country) };
+    }
+
+    const data = await res.json();
+    const replyText =
+      data?.candidates?.[0]?.content?.parts
+        ?.map((p) => p?.text || "")
+        .join("")
+        .trim() || getDigiFlixQuickAdvice(message, country);
+
+    return { ok: true, source: "gemini", reply: replyText };
+  } catch {
+    return { ok: true, source: "fallback", reply: getDigiFlixQuickAdvice(message, country) };
+  }
+}
+
+
 async function tkFor(env,uid,sus){const cvs=(await env.DB.prepare("SELECT id FROM convs WHERE kind='support' AND buyer_id=? ORDER BY id").bind(uid).all()).results;
  if(!cvs.length)return {conv_id:null,tickets:[]};
  const ms=(await env.DB.prepare(`SELECT id,conv_id,sender_id,CASE WHEN sender_id=? AND COALESCE(body,'')='' THEN raw ELSE body END body,COALESCE(system,0) sys,COALESCE(flagged,0) flagged,viol,img,created_at FROM messages WHERE conv_id IN (${cvs.map(()=>"?").join(",")}) ORDER BY id`).bind(uid,...cvs.map(x=>x.id)).all()).results;
