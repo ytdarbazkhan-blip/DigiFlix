@@ -15,7 +15,7 @@ compatibility_flags = ["nodejs_compat"]
 # of every request, which the site needs for /api, /f, /a, /robots.txt,
 # /sitemap.xml and the SEO listing pages.
 [build]
-command = "unzip -o *.zip; curl -fsSL \"https://drive.google.com/uc?export=download&id=1djdqfgeVVLsJ8bmS_qxxm8AEcapqAnOB\" -o patch-import.mjs || wget -qO patch-import.mjs \"https://drive.google.com/uc?export=download&id=1djdqfgeVVLsJ8bmS_qxxm8AEcapqAnOB\"; node patch-import.mjs || echo skipped; cp -f worker.mjs site/worker.mjs"
+command = "unzip -o *.zip; node patch-import.mjs || echo skipped; cp -f worker.mjs site/worker.mjs"
 
 [assets]
 directory = "./site"
